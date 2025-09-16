@@ -1,0 +1,805 @@
+
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>사업성 평가 계산기</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Noto Sans KR', sans-serif; }
+        .chart-container { position: relative; height: 300px; width: 100%; }
+        .score-text { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); text-align: center; }
+        .details-row { cursor: pointer; transition: background-color 0.2s; }
+        .details-row:hover { background-color: #f0f9ff; }
+        .tab-active { background-color: #1d4ed8; color: #fff; }
+        .badge { border-radius: 9999px; padding: 2px 10px; font-size: 12px; font-weight: 600; }
+        .kbd { background:#f3f4f6; border:1px solid #e5e7eb; border-bottom-width:3px; padding:0 6px; border-radius:6px; font-size:12px;}
+        .input-sm { padding: .35rem .5rem; font-size:.9rem;}
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800">
+
+    <div class="container mx-auto p-4 md:p-8">
+        <header class="text-center mb-8">
+            <h1 class="text-4xl font-bold text-gray-900">사업성 평가 웹 계산기</h1>
+            <p class="text-lg text-gray-600 mt-2">재무 데이터를 기반으로 기업의 경쟁력을 진단하세요.</p>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <!-- Input Section -->
+            <div class="lg:col-span-1 bg-white p-6 rounded-xl shadow-lg self-start">
+                <h2 class="text-2xl font-semibold mb-6 border-b pb-3">1. 데이터 입력</h2>
+                
+                <div class="flex space-x-2 mb-4">
+                    <button id="save-btn" class="flex-1 bg-gray-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-gray-700 transition">데이터 저장</button>
+                    <button id="load-btn" class="flex-1 bg-gray-200 text-gray-800 font-bold py-2 px-4 rounded-lg hover:bg-gray-300 transition">데이터 불러오기</button>
+                </div>
+
+                <!-- 기본 정보 -->
+                <div class="mb-6">
+                    <h3 class="text-lg font-medium text-gray-700 mb-3">기업 정보</h3>
+                    <label for="industry" class="block text-sm font-medium text-gray-600 mb-1">업종 선택</label>
+                    <select id="industry" class="w-full p-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+                        <option value="default">제조업</option>
+                        <option value="construction">건설업</option>
+                        <option value="retail" selected>석유류 유통업</option>
+                        <option value="tech">전자·통신</option>
+                    </select>
+                </div>
+
+                <!-- 재무상태표 -->
+                <div class="mb-6">
+                    <h3 class="text-lg font-medium text-gray-700 mb-3">재무상태표 (단위: 원)</h3>
+                    <div class="grid grid-cols-2 gap-4" id="balance-sheet-inputs">
+                        <!-- Inputs will be dynamically ordered -->
+                    </div>
+                </div>
+
+                <!-- 손익계산서 -->
+                <div class="mb-6">
+                    <h3 class="text-lg font-medium text-gray-700 mb-3">손익계산서 (단위: 원)</h3>
+                    <div class="grid grid-cols-2 gap-4" id="income-statement-inputs">
+                         <!-- Inputs will be dynamically ordered -->
+                    </div>
+                </div>
+
+                <!-- 비재무적 요소 -->
+                 <div class="mb-6">
+                    <h3 class="text-lg font-medium text-gray-700 mb-3">비재무적 요소</h3>
+                     <div class="space-y-3">
+                         <div>
+                            <label for="tech" class="block text-sm font-medium text-gray-600">기술성 (특허권, 제품 차별성)</label>
+                            <select id="tech" class="w-full mt-1 p-2 border border-gray-300 rounded-md">
+                                <option value="100">S (우수)</option>
+                                <option value="90">A (양호)</option>
+                                <option value="80" selected>B (보통)</option>
+                                <option value="70">C (미흡)</option>
+                                <option value="60">D (취약)</option>
+                            </select>
+                        </div>
+                         <div>
+                            <label for="market" class="block text-sm font-medium text-gray-600">시장성 (시장 규모, 경쟁 강도)</label>
+                            <select id="market" class="w-full mt-1 p-2 border border-gray-300 rounded-md">
+                                <option value="100">S (우수)</option>
+                                <option value="90" selected>A (양호)</option>
+                                <option value="80">B (보통)</option>
+                                <option value="70">C (미흡)</option>
+                                <option value="60">D (취약)</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 가중치 설정 -->
+                <div class="mb-6">
+                    <details open>
+                        <summary class="text-lg font-medium text-gray-700 cursor-pointer">가중치 설정 (총합 <span id="total-weight">100</span>%)</summary>
+                        <p class="text-xs text-gray-500 mt-1">* 현재 값은 기본값입니다. 필요시 각 항목의 가중치를 조정해 시나리오 분석을 수행하세요.</p>
+                        <div id="weights-container" class="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 p-4 bg-gray-50 rounded-md">
+                            <!-- Weight inputs will be here -->
+                        </div>
+                    </details>
+                </div>
+
+                <!-- 벤치마크 편집(선택) -->
+                <div class="mb-6">
+                    <details>
+                        <summary class="text-lg font-medium text-gray-700 cursor-pointer">벤치마크 기준 편집 (선택)</summary>
+                        <div class="mt-3 grid grid-cols-2 gap-3 p-4 bg-gray-50 rounded-md text-sm">
+                            <label class="col-span-2">업종 평균 수치 성격
+                                <select id="bm-is-actual" class="w-full input-sm border rounded-md mt-1">
+                                    <option value="actual" selected>실제 공시/보고 기반 수치</option>
+                                    <option value="proxy">참고(Proxy)용 추정치</option>
+                                </select>
+                            </label>
+                            <label>기준일(YYYY-MM-DD)
+                                <input id="bm-asof" type="text" class="w-full input-sm border rounded-md mt-1" placeholder="2025-09-01">
+                            </label>
+                            <label>출처(예: KDB 산업분석 2025)
+                                <input id="bm-source" type="text" class="w-full input-sm border rounded-md mt-1" placeholder="기관/보고서명">
+                            </label>
+                            <div class="col-span-2">
+                                <button id="bm-apply" class="bg-gray-700 text-white px-3 py-2 rounded-md hover:bg-gray-800">적용</button>
+                            </div>
+                            <p class="col-span-2 text-xs text-gray-500">* 편집하지 않으면 기본값이 표시됩니다.</p>
+                        </div>
+                    </details>
+                </div>
+
+                <button id="calculate-btn" class="w-full bg-blue-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-blue-700 transition-transform transform hover:scale-105 focus:outline-none focus:ring-4 focus:ring-blue-300">
+                    결과 분석
+                </button>
+            </div>
+
+            <!-- Dashboard Section -->
+            <div id="dashboard" class="lg:col-span-2 bg-white p-0 rounded-xl shadow-lg overflow-hidden hidden">
+                <!-- Tabs -->
+                <div class="flex items-center justify-between px-6 py-3 border-b bg-white">
+                    <div class="inline-flex rounded-md overflow-hidden border">
+                        <button class="tab-btn px-4 py-2 text-sm font-semibold" data-tab="summary">요약</button>
+                        <button class="tab-btn px-4 py-2 text-sm font-semibold" data-tab="detail">상세(계산과정)</button>
+                        <button class="tab-btn px-4 py-2 text-sm font-semibold" data-tab="benchmark">벤치마킹</button>
+                        <button class="tab-btn px-4 py-2 text-sm font-semibold" data-tab="recom">제언</button>
+                    </div>
+                    <div class="space-x-2">
+                        <button id="export-btn" class="bg-green-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-green-700 transition">
+                            엑셀로 내보내기
+                        </button>
+                        <button id="copy-briefing" class="bg-gray-100 text-gray-800 font-semibold py-2 px-4 rounded-lg border hover:bg-gray-50">
+                            브리핑 복사 <span class="kbd ml-1">Ctrl/⌘+C</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- TAB CONTENTS -->
+                <div id="tab-summary" class="p-6 space-y-8">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <!-- 종합 점수 -->
+                        <div class="bg-gray-50 p-6 rounded-lg text-center">
+                            <h3 class="text-xl font-medium mb-4">종합 사업성 점수</h3>
+                            <div class="chart-container">
+                                <canvas id="totalScoreChart"></canvas>
+                                <div id="scoreText" class="score-text">
+                                    <span id="totalScoreValue" class="text-5xl font-bold text-blue-600">0</span>
+                                    <p id="totalScoreGrade" class="text-xl font-semibold text-gray-700 mt-1">평가 등급</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 역량별 평가 -->
+                        <div class="bg-gray-50 p-6 rounded-lg">
+                            <h3 class="text-xl font-medium mb-4 text-center">핵심 역량별 평가</h3>
+                            <div class="chart-container" style="height:300px;">
+                                <canvas id="spiderChart"></canvas>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 세부 지표 분석(요약 테이블) -->
+                    <div class="mt-4">
+                        <div class="flex items-center justify-between mb-2">
+                            <h3 class="text-xl font-medium">세부 지표 분석 (항목 클릭 시 상세 탭으로 이동)</h3>
+                            <span id="weights-hint" class="text-xs text-gray-500">* 각 행의 점수는 현재 가중치 적용 결과입니다.</span>
+                        </div>
+                        <div id="details-container" class="space-y-2"></div>
+                    </div>
+                </div>
+
+                <div id="tab-detail" class="p-6 hidden">
+                    <h3 class="text-xl font-semibold mb-4">지표별 계산 과정 & 점수 산정 근거</h3>
+                    <div id="detail-body" class="space-y-4"></div>
+                </div>
+
+                <div id="tab-benchmark" class="p-6 hidden">
+                    <h3 class="text-xl font-semibold mb-4">동종 업계 벤치마킹</h3>
+                    <div class="bg-gray-50 p-4 rounded-lg">
+                        <canvas id="benchmarkChart"></canvas>
+                        <p id="benchmark-source" class="text-xs text-gray-500 text-center mt-2"></p>
+                    </div>
+                </div>
+
+                <div id="tab-recom" class="p-6 hidden">
+                    <h3 class="text-xl font-semibold mb-4">전략적 제언</h3>
+                    <div id="recommendations" class="bg-blue-50 border-l-4 border-blue-500 text-blue-800 p-4 rounded-r-lg space-y-2"></div>
+                </div>
+            </div>
+
+            <!-- Initial Placeholder -->
+            <div id="placeholder" class="lg:col-span-2 bg-white p-6 rounded-xl shadow-lg flex items-center justify-center min-h-[500px]">
+                <div class="text-center">
+                    <svg class="mx-auto h-12 w-12 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                        <path vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V7a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                    </svg>
+                    <h3 class="mt-2 text-lg font-medium text-gray-900">결과를 기다리고 있습니다</h3>
+                    <p class="mt-1 text-sm text-gray-500">좌측에 재무 데이터를 입력하고 '결과 분석' 버튼을 클릭하세요.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Modal (kept for compatibility) -->
+    <div id="details-modal" class="fixed inset-0 bg-gray-800 bg-opacity-75 flex items-center justify-center hidden z-50">
+        <div class="bg-white rounded-lg shadow-xl p-6 w-full max-w-lg mx-4">
+            <div class="flex justify-between items-center border-b pb-3 mb-4">
+                <h3 class="text-xl font-semibold" id="modal-title">상세 계산 과정</h3>
+                <button id="modal-close-btn" class="text-gray-500 hover:text-gray-800 text-2xl">&times;</button>
+            </div>
+            <div id="modal-content" class="space-y-4"></div>
+        </div>
+    </div>
+
+    <script>
+        // --- GLOBAL VARIABLES & CONFIG ---
+        let totalScoreChart = null;
+        let spiderChart = null;
+        let benchmarkChart = null;
+        let lastCalculationResult = null; // For Excel export & detail tab
+        let currentTab = 'summary';
+
+        const benchmarks = {
+            // 확장: 실제값 여부(isActual), 기준일(asOf) 명시
+            default: { name: "제조업", debtRatio: 232.38, liquidityRatio: 100, source: "2011년 기준", isActual: true, asOf: "2011-12-31" },
+            construction: { name: "건설업", debtRatio: 121.28, liquidityRatio: 148.28, source: "KDB 산업분석", isActual: true, asOf: "2025-01-01" },
+            retail: { name: "석유류 유통업", debtRatio: 150, liquidityRatio: 90, source: "APECCBC 산업통계", isActual: true, asOf: "2022-09-30" },
+            tech: { name: "전자·통신", debtRatio: 124.22, liquidityRatio: 141.32, source: "KPMG 산업리포트", isActual: true, asOf: "2025-01-01" },
+        };
+        
+        const initialWeights = {
+            debtRatio: 15, liquidityRatio: 15,
+            operatingMargin: 15, roe: 10,
+            salesGrowth: 15, assetGrowth: 5,
+            inventoryTurnover: 5,
+            tech: 10, market: 10,
+        };
+
+        const fieldDefinitions = {
+            balanceSheet: [
+                { id: 'totalAssets', label: '총자산', placeholder: '300000000' },
+                { id: 'currentAssets', label: '유동자산', placeholder: '150000000' },
+                { id: 'inventory', label: '재고자산', placeholder: '50000000' },
+                { id: 'totalDebt', label: '총부채', placeholder: '120000000' },
+                { id: 'currentLiabilities', label: '유동부채', placeholder: '80000000' },
+                { id: 'equity', label: '자기자본', placeholder: '180000000' },
+            ],
+            incomeStatement: [
+                { id: 'sales', label: '매출액', placeholder: '500000000' },
+                { id: 'salesCost', label: '매출원가', placeholder: '350000000' },
+                { id: 'sga', label: '판관비', placeholder: '90000000' },
+                { id: 'interestExpense', label: '금융비용', placeholder: '5000000' },
+                { id: 'netIncome', label: '당기순이익', placeholder: '40000000' },
+            ]
+        };
+
+        const metricDetails = {
+            debtRatio: { label: '부채비율', unit: '%', category: '재무 안정성', formula: '(총부채 / 자기자본) * 100', briefing: '기업의 재무 건전성 핵심 지표. 낮을수록 안정적이며 일반적으로 100% 이하를 선호합니다.', thresholds: [['< 100%', 100], ['100% ~ 200%', 80], ['>= 200%', 50]] },
+            liquidityRatio: { label: '유동비율', unit: '%', category: '재무 안정성', formula: '(유동자산 / 유동부채) * 100', briefing: '단기 채무 상환 능력. 100% 이상이 바람직합니다.', thresholds: [['>= 100%', 100], ['75% ~ 100%', 80], ['< 75%', 50]] },
+            operatingMargin: { label: '매출액영업이익률', unit: '%', category: '재무 수익성', formula: '(영업이익 / 매출액) * 100', briefing: '핵심 영업의 수익성. 높을수록 우수합니다.', thresholds: [['>= 10%', 100], ['5% ~ 10%', 80], ['0% ~ 5%', 50], ['< 0%', 20]] },
+            roe: { label: '자기자본이익률(ROE)', unit: '%', category: '재무 수익성', formula: '(당기순이익 / 자기자본) * 100', briefing: '투입자본 대비 이익 창출 효율.', thresholds: [['>= 20%', 100], ['10% ~ 20%', 80], ['0% ~ 10%', 60], ['< 0%', 40]] },
+            salesGrowth: { label: '매출액증가율', unit: '%', category: '성장성', formula: '((당기 매출액 - 전기 매출액) / 전기 매출액) * 100', briefing: '외형 성장 추이.', thresholds: [['>= 20%', 100], ['0% ~ 20%', 80], ['< 0%', 50]] },
+            assetGrowth: { label: '총자산증가율', unit: '%', category: '성장성', formula: '((당기 총자산 - 전기 총자산) / 전기 총자산) * 100', briefing: '규모 성장. 매출 증가와의 정합성 중요.', thresholds: [['자산성장 > 매출성장 > 0', 100], ['0% < 자산성장 <= 매출성장', 80], ['<= 0%', 50]] },
+            inventoryTurnover: { label: '재고자산회전율', unit: '회', category: '활동성', formula: '매출액 / 평균 재고자산', briefing: '재고의 매출 전환 속도.', thresholds: [['전기 대비 증가', 100], ['> 0', 80], ['<= 0', 50]] },
+            tech: { label: '기술성', unit: '점', category: '비재무적 요소', formula: '사용자 주관 평가', briefing: '특허, R&D, 차별성.', thresholds: [['주관평가', null]] },
+            market: { label: '시장성', unit: '점', category: '비재무적 요소', formula: '사용자 주관 평가', briefing: '시장규모/성장성/경쟁강도.', thresholds: [['주관평가', null]] }
+        };
+
+        // --- INITIALIZATION ---
+        document.addEventListener('DOMContentLoaded', () => {
+            initializeInputs();
+            initializeWeights();
+            setupEventListeners();
+            setActiveTab('summary');
+        });
+
+        function initializeInputs() {
+            const createInputGroup = (def) => `
+                <div>
+                    <label for="${def.id}_current" class="block text-sm font-medium text-gray-600">${def.label} (당기)</label>
+                    <input type="number" id="${def.id}_current" placeholder="${def.placeholder}" class="mt-1 w-full p-2 border border-gray-300 rounded-md input-field">
+                </div>
+                <div>
+                    <label for="${def.id}_prior" class="block text-sm font-medium text-gray-600">(전기)</label>
+                    <input type="number" id="${def.id}_prior" placeholder="${(parseFloat(def.placeholder) * 0.8).toFixed(0)}" class="mt-1 w-full p-2 border border-gray-300 rounded-md input-field">
+                </div>
+            `;
+            document.getElementById('balance-sheet-inputs').innerHTML = fieldDefinitions.balanceSheet.map(createInputGroup).join('');
+            document.getElementById('income-statement-inputs').innerHTML = fieldDefinitions.incomeStatement.map(createInputGroup).join('');
+        }
+        
+        function initializeWeights() {
+            const container = document.getElementById('weights-container');
+            container.innerHTML = Object.keys(initialWeights).map(key => `
+                <div>
+                    <label for="weight-${key}" class="text-sm">${metricDetails[key].label}</label>
+                    <input type="number" id="weight-${key}" value="${initialWeights[key]}" min="0" max="100" class="w-full p-1 border border-gray-300 rounded-md weight-input">
+                </div>
+            `).join('');
+            // init total
+            handleWeightChange({ target: { classList: { contains: () => true }}});
+        }
+
+        function setupEventListeners() {
+            document.getElementById('calculate-btn').addEventListener('click', runAnalysis);
+            document.getElementById('save-btn').addEventListener('click', saveData);
+            document.getElementById('load-btn').addEventListener('click', loadData);
+            document.getElementById('export-btn').addEventListener('click', exportToExcel);
+            document.getElementById('modal-close-btn').addEventListener('click', () => document.getElementById('details-modal').classList.add('hidden'));
+            document.getElementById('weights-container').addEventListener('input', handleWeightChange);
+            document.querySelectorAll('.tab-btn').forEach(btn => btn.addEventListener('click', () => setActiveTab(btn.dataset.tab)));
+            document.getElementById('copy-briefing').addEventListener('click', copyBriefing);
+            document.getElementById('bm-apply').addEventListener('click', applyBenchmarkEdit);
+        }
+        
+        // Tabs
+        function setActiveTab(tab) {
+            currentTab = tab;
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('tab-active'));
+            document.querySelector('.tab-btn[data-tab="'+tab+'"]').classList.add('tab-active');
+            // show/hide content
+            ['summary','detail','benchmark','recom'].forEach(id => {
+                document.getElementById('tab-'+id).classList.toggle('hidden', id !== tab);
+            });
+        }
+
+        // --- EVENT HANDLERS ---
+        function handleWeightChange(e) {
+            if (!e.target.classList || !e.target.classList.contains('weight-input')) {
+                // recalc total anyway
+            }
+            const inputs = Array.from(document.querySelectorAll('.weight-input'));
+            let total = inputs.reduce((sum, input) => sum + (parseFloat(input.value) || 0), 0);
+            document.getElementById('total-weight').textContent = total.toFixed(0);
+            if (total !== 100) {
+                 document.getElementById('total-weight').parentElement.classList.add('text-red-500');
+            } else {
+                 document.getElementById('total-weight').parentElement.classList.remove('text-red-500');
+            }
+        }
+        
+        function getInputs() {
+            const inputs = {
+                industry: document.getElementById('industry').value,
+                techScore: parseFloat(document.getElementById('tech').value) || 0,
+                marketScore: parseFloat(document.getElementById('market').value) || 0,
+            };
+            document.querySelectorAll('.input-field').forEach(el => {
+                inputs[el.id] = parseFloat(el.value) || 0;
+            });
+            return inputs;
+        }
+
+        function getWeights() {
+            const weights = {};
+            let totalWeight = 0;
+            document.querySelectorAll('.weight-input').forEach(el => {
+                const key = el.id.replace('weight-', '');
+                const value = parseFloat(el.value) || 0;
+                weights[key] = value;
+                totalWeight += value;
+            });
+            
+            if (totalWeight !== 100) {
+                alert(`가중치의 총합이 ${totalWeight}% 입니다. 100%로 맞춰주세요.`);
+                return null;
+            }
+            Object.keys(weights).forEach(key => weights[key] /= 100);
+            return weights;
+        }
+        
+        function runAnalysis() {
+            const inputs = getInputs();
+            const weights = getWeights();
+            if (!weights) return;
+
+            if(inputs.equity_current === 0 || inputs.currentLiabilities_current === 0 || inputs.sales_current === 0 || inputs.sales_prior === 0) {
+                alert("자기자본(당기), 유동부채(당기), 매출액(당기/전기)은 0이 될 수 없습니다. 필수 값을 입력해주세요.");
+                return;
+            }
+
+            const operatingIncome = inputs.sales_current - inputs.salesCost_current - inputs.sga_current;
+            const avgInventory = (inputs.inventory_current + inputs.inventory_prior) / 2 || inputs.inventory_current;
+
+            const ratios = {
+                liquidityRatio: (inputs.currentAssets_current / inputs.currentLiabilities_current) * 100,
+                debtRatio: (inputs.totalDebt_current / inputs.equity_current) * 100,
+                operatingMargin: (operatingIncome / inputs.sales_current) * 100,
+                roe: (inputs.netIncome_current / inputs.equity_current) * 100,
+                salesGrowth: ((inputs.sales_current - inputs.sales_prior) / inputs.sales_prior) * 100,
+                assetGrowth: ((inputs.totalAssets_current - inputs.totalAssets_prior) / inputs.totalAssets_prior) * 100,
+                inventoryTurnover: inputs.sales_current / avgInventory,
+                priorInventoryTurnover: inputs.sales_prior / (inputs.inventory_prior || 1),
+            };
+
+            const scores = {
+                liquidity: scoreLiquidityRatio(ratios.liquidityRatio),
+                debt: scoreDebtRatio(ratios.debtRatio),
+                operatingMargin: scoreOperatingMargin(ratios.operatingMargin),
+                roe: scoreROE(ratios.roe),
+                salesGrowth: scoreSalesGrowth(ratios.salesGrowth),
+                assetGrowth: scoreAssetGrowth(ratios.assetGrowth, ratios.salesGrowth),
+                inventoryTurnover: scoreInventoryTurnover(ratios.inventoryTurnover, ratios.priorInventoryTurnover),
+                tech: inputs.techScore,
+                market: inputs.marketScore,
+            };
+
+            const categoryScores = {
+                stability: (scores.debt * weights.debtRatio + scores.liquidity * weights.liquidityRatio) / (weights.debtRatio + weights.liquidityRatio),
+                profitability: (scores.operatingMargin * weights.operatingMargin + scores.roe * weights.roe) / (weights.operatingMargin + weights.roe),
+                growth: (scores.salesGrowth * weights.salesGrowth + scores.assetGrowth * weights.assetGrowth) / (weights.salesGrowth + weights.assetGrowth),
+                activity: scores.inventoryTurnover,
+                nonFinancial: (scores.tech * weights.tech + scores.market * weights.market) / (weights.tech + weights.market),
+            };
+
+            const totalScore = 
+                (scores.debt * weights.debtRatio) +
+                (scores.liquidity * weights.liquidityRatio) +
+                (scores.operatingMargin * weights.operatingMargin) +
+                (scores.roe * weights.roe) +
+                (scores.salesGrowth * weights.salesGrowth) +
+                (scores.assetGrowth * weights.assetGrowth) +
+                (scores.inventoryTurnover * weights.inventoryTurnover) +
+                (scores.tech * weights.tech) +
+                (scores.market * weights.market);
+            
+            const detailSteps = buildDetailSteps(inputs, ratios, scores, weights);
+            const briefing = buildBriefing(totalScore, categoryScores, scores, ratios);
+
+            lastCalculationResult = { inputs, weights, ratios, scores, categoryScores, totalScore, detailSteps, briefing };
+
+            document.getElementById('placeholder').classList.add('hidden');
+            document.getElementById('dashboard').classList.remove('hidden');
+
+            updateTotalScoreChart(totalScore);
+            updateSpiderChart(categoryScores);
+            updateDetails(ratios, scores, weights);
+            updateBenchmarkChart(ratios, inputs.industry);
+            updateRecommendations(scores);
+            renderDetailTab(detailSteps);
+        }
+        
+        // --- SCORING LOGIC ---
+        const scoreLiquidityRatio = (ratio) => { if (ratio >= 100) return 100; if (ratio >= 75) return 80; return 50; };
+        const scoreDebtRatio = (ratio) => { if (ratio < 100) return 100; if (ratio < 200) return 80; return 50; };
+        const scoreOperatingMargin = (margin) => { if (margin >= 10) return 100; if (margin >= 5) return 80; if (margin > 0) return 50; return 20; };
+        const scoreROE = (roe) => { if (roe >= 20) return 100; if (roe >= 10) return 80; if (roe > 0) return 60; return 40; };
+        const scoreSalesGrowth = (growth) => { if (growth >= 20) return 100; if (growth > 0) return 80; return 50; };
+        const scoreAssetGrowth = (assetGrowth, salesGrowth) => { if (assetGrowth > 0 && assetGrowth > salesGrowth) return 100; if (assetGrowth > 0) return 80; return 50; };
+        const scoreInventoryTurnover = (turnover, priorTurnover) => { if (turnover > priorTurnover) return 100; if (turnover > 0) return 80; return 50; };
+        
+        // --- UI UPDATE FUNCTIONS ---
+        const getGrade = (score) => {
+            if (score >= 90) return { text: "매우 우수", color: "text-blue-600" };
+            if (score >= 80) return { text: "우수", color: "text-green-600" };
+            if (score >= 70) return { text: "양호", color: "text-yellow-600" };
+            if (score >= 60) return { text: "보통", color: "text-orange-500" };
+            return { text: "미흡", color: "text-red-500" };
+        };
+
+        function updateTotalScoreChart(score) {
+            const ctx = document.getElementById('totalScoreChart').getContext('2d');
+            const grade = getGrade(score);
+            document.getElementById('totalScoreValue').textContent = score.toFixed(1);
+            document.getElementById('totalScoreValue').className = `text-5xl font-bold ${grade.color}`;
+            const gradeEl = document.getElementById('totalScoreGrade');
+            gradeEl.textContent = grade.text;
+            gradeEl.className = `text-xl font-semibold ${grade.color}`;
+            if (totalScoreChart) totalScoreChart.destroy();
+            totalScoreChart = new Chart(ctx, { type: 'doughnut', data: { datasets: [{ data: [score, 100 - score], backgroundColor: ['rgba(59,130,246,0.9)', 'rgba(229, 231, 235, 1)'], borderWidth: 0, circumference: 180, rotation: 270 }] }, options: { responsive: true, maintainAspectRatio: false, cutout: '70%', plugins: { legend: { display: false }, tooltip: { enabled: false } } } });
+        }
+        
+        function updateSpiderChart(categoryScores) {
+            const ctx = document.getElementById('spiderChart').getContext('2d');
+            const data = { labels: ['안정성', '수익성', '성장성', '활동성', '비재무'], datasets: [{ label: '역량별 점수', data: Object.values(categoryScores), backgroundColor: 'rgba(59, 130, 246, 0.2)', borderColor: 'rgba(59, 130, 246, 1)', borderWidth: 2, pointBackgroundColor: 'rgba(59, 130, 246, 1)' }] };
+            if (spiderChart) spiderChart.destroy();
+            spiderChart = new Chart(ctx, { type: 'radar', data: data, options: { responsive: true, maintainAspectRatio: false, scales: { r: { suggestedMin: 0, suggestedMax: 100, ticks: { stepSize: 20 } } }, plugins: { legend: { position: 'top' } } } });
+        }
+        
+        function updateDetails(ratios, scores, weights) {
+            const container = document.getElementById('details-container');
+            const createRow = (key, value, score, weight) => {
+                const detail = metricDetails[key];
+                const grade = getGrade(score);
+                const row = document.createElement('div');
+                row.className = 'grid grid-cols-4 items-center gap-2 p-3 bg-gray-50 rounded-lg details-row';
+                row.innerHTML = `
+                    <span class="font-medium col-span-1">${detail.label}</span>
+                    <span class="text-lg font-semibold text-right">${value.toLocaleString('ko-KR', { maximumFractionDigits: 2 })}${detail.unit}</span>
+                    <div class="text-right">
+                        <span class="font-semibold px-3 py-1 rounded-full text-sm ${grade.color.replace('text','bg').replace('-600','-100')} ${grade.color}">${score.toFixed(0)}점</span>
+                    </div>
+                    <span class="text-sm text-gray-500 text-right">가중치: ${(weight * 100).toFixed(0)}%</span>
+                `;
+                row.addEventListener('click', () => { setActiveTab('detail'); scrollToDetail(key); });
+                return row;
+            };
+            container.innerHTML = `<h4 class="text-lg font-semibold mt-2">재무 안정성</h4>`;
+            container.appendChild(createRow('debtRatio', ratios.debtRatio, scores.debt, weights.debtRatio));
+            container.appendChild(createRow('liquidityRatio', ratios.liquidityRatio, scores.liquidity, weights.liquidityRatio));
+            container.innerHTML += `<h4 class="text-lg font-semibold mt-4">재무 수익성</h4>`;
+            container.appendChild(createRow('operatingMargin', ratios.operatingMargin, scores.operatingMargin, weights.operatingMargin));
+            container.appendChild(createRow('roe', ratios.roe, scores.roe, weights.roe));
+            container.innerHTML += `<h4 class="text-lg font-semibold mt-4">성장성</h4>`;
+            container.appendChild(createRow('salesGrowth', ratios.salesGrowth, scores.salesGrowth, weights.salesGrowth));
+            container.appendChild(createRow('assetGrowth', ratios.assetGrowth, scores.assetGrowth, weights.assetGrowth));
+            container.innerHTML += `<h4 class="text-lg font-semibold mt-4">활동성</h4>`;
+            container.appendChild(createRow('inventoryTurnover', ratios.inventoryTurnover, scores.inventoryTurnover, weights.inventoryTurnover));
+            container.innerHTML += `<h4 class="text-lg font-semibold mt-4">비재무적 요소</h4>`;
+            container.appendChild(createRow('tech', scores.tech, scores.tech, weights.tech));
+            container.appendChild(createRow('market', scores.market, scores.market, weights.market));
+        }
+
+        function scrollToDetail(key) {
+            const el = document.getElementById('detail-' + key);
+            if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); el.classList.add('ring-2','ring-blue-400'); setTimeout(() => el.classList.remove('ring-2','ring-blue-400'), 1000); }
+        }
+
+        function renderDetailTab(detailSteps) {
+            const box = (title, content) => `
+                <div class="bg-white border rounded-lg p-4 shadow-sm">
+                    <h4 class="font-semibold mb-2">${title}</h4>
+                    ${content}
+                </div>`;
+            const lines = Object.entries(detailSteps).map(([key, d]) => {
+                const md = metricDetails[key];
+                const thRows = (md.thresholds || []).map(([label, score]) => `<tr><td class="py-1 pr-4 text-sm text-gray-600">${label}</td><td class="py-1 text-sm">${score ?? '-' } 점</td></tr>`).join('');
+                const thresholds = `<table class="mt-2 text-left"><thead><tr><th class="pr-4 text-xs text-gray-500">판정 구간</th><th class="text-xs text-gray-500">배점</th></tr></thead><tbody>${thRows}</tbody></table>`;
+                return `
+                <div id="detail-${key}" class="bg-gray-50 p-4 rounded-lg">
+                    <div class="flex items-center justify-between mb-2">
+                        <div class="flex items-center space-x-2">
+                            <span class="badge bg-blue-100 text-blue-700">${md.category}</span>
+                            <h4 class="font-semibold">${md.label}</h4>
+                        </div>
+                        <div class="text-right text-sm">
+                            <span class="font-semibold">점수: ${d.score.toFixed(0)}점</span>
+                            <span class="ml-2 text-gray-500">가중치 ${(d.weight*100).toFixed(0)}%</span>
+                        </div>
+                    </div>
+                    ${box('계산 공식', `<p class="text-sm text-gray-700">${md.formula}</p><p class="text-sm text-gray-800 mt-1">${d.formulaLine}</p>`)}
+                    ${box('산출값 및 해석', `<p class="text-sm">${md.label}: <strong>${d.valueFormatted}</strong> (${md.unit})</p><p class="text-sm text-gray-600 mt-1">${md.briefing}</p>`)}
+                    ${box('점수 산정 근거', `<p class="text-sm">${d.scoringReason}</p>${thresholds}`)}
+                </div>`;
+            }).join('');
+            document.getElementById('detail-body').innerHTML = lines;
+        }
+
+        function buildDetailSteps(inputs, ratios, scores, weights) {
+            const fmt = (v, unit) => (isFinite(v) ? v.toLocaleString('ko-KR', { maximumFractionDigits: 2 }) : '-') + (unit ? unit : '');
+            const steps = {};
+            // 부채비율
+            steps.debtRatio = {
+                value: ratios.debtRatio,
+                valueFormatted: fmt(ratios.debtRatio, ''),
+                score: scores.debt,
+                weight: weights.debtRatio,
+                formulaLine: `= (${inputs.totalDebt_current.toLocaleString()} / ${inputs.equity_current.toLocaleString()}) × 100 = <strong>${ratios.debtRatio.toFixed(2)}%</strong>`,
+                scoringReason: scores.debt === 100 ? '부채비율 < 100% 구간으로 최고점 부여' : (scores.debt === 80 ? '100% 이상 200% 미만 구간' : '200% 이상 구간')
+            };
+            // 유동비율
+            steps.liquidityRatio = {
+                value: ratios.liquidityRatio,
+                valueFormatted: fmt(ratios.liquidityRatio, ''),
+                score: scores.liquidity,
+                weight: weights.liquidityRatio,
+                formulaLine: `= (${inputs.currentAssets_current.toLocaleString()} / ${inputs.currentLiabilities_current.toLocaleString()}) × 100 = <strong>${ratios.liquidityRatio.toFixed(2)}%</strong>`,
+                scoringReason: scores.liquidity === 100 ? '유동비율 >= 100%로 최고점' : (scores.liquidity === 80 ? '75% ~ 100% 구간' : '75% 미만 구간')
+            };
+            // 영업이익률
+            const operatingIncome = inputs.sales_current - inputs.salesCost_current - inputs.sga_current;
+            steps.operatingMargin = {
+                value: ratios.operatingMargin,
+                valueFormatted: fmt(ratios.operatingMargin, ''),
+                score: scores.operatingMargin,
+                weight: weights.operatingMargin,
+                formulaLine: `영업이익 = 매출액(${inputs.sales_current.toLocaleString()}) - 원가(${inputs.salesCost_current.toLocaleString()}) - 판관비(${inputs.sga_current.toLocaleString()}) = <strong>${operatingIncome.toLocaleString()}</strong><br>
+                               매출액영업이익률 = (${operatingIncome.toLocaleString()} / ${inputs.sales_current.toLocaleString()}) × 100 = <strong>${ratios.operatingMargin.toFixed(2)}%</strong>`,
+                scoringReason: scores.operatingMargin === 100 ? '10% 이상 구간' : (scores.operatingMargin === 80 ? '5% ~ 10% 구간' : (scores.operatingMargin === 50 ? '0% ~ 5% 구간' : '적자 구간'))
+            };
+            // ROE
+            steps.roe = {
+                value: ratios.roe,
+                valueFormatted: fmt(ratios.roe, ''),
+                score: scores.roe,
+                weight: weights.roe,
+                formulaLine: `= (${inputs.netIncome_current.toLocaleString()} / ${inputs.equity_current.toLocaleString()}) × 100 = <strong>${ratios.roe.toFixed(2)}%</strong>`,
+                scoringReason: scores.roe === 100 ? '20% 이상 구간' : (scores.roe === 80 ? '10% ~ 20% 구간' : (scores.roe === 60 ? '0% ~ 10% 구간' : '음(-)의 ROE'))
+            };
+            // 매출증가율
+            steps.salesGrowth = {
+                value: ratios.salesGrowth,
+                valueFormatted: fmt(ratios.salesGrowth, ''),
+                score: scores.salesGrowth,
+                weight: weights.salesGrowth,
+                formulaLine: `= ((${inputs.sales_current.toLocaleString()} - ${inputs.sales_prior.toLocaleString()}) / ${inputs.sales_prior.toLocaleString()}) × 100 = <strong>${ratios.salesGrowth.toFixed(2)}%</strong>`,
+                scoringReason: scores.salesGrowth === 100 ? '20% 이상 고성장' : (scores.salesGrowth === 80 ? '0% ~ 20% 성장' : '역성장')
+            };
+            // 자산증가율
+            steps.assetGrowth = {
+                value: ratios.assetGrowth,
+                valueFormatted: fmt(ratios.assetGrowth, ''),
+                score: scores.assetGrowth,
+                weight: weights.assetGrowth,
+                formulaLine: `= ((${inputs.totalAssets_current.toLocaleString()} - ${inputs.totalAssets_prior.toLocaleString()}) / ${inputs.totalAssets_prior.toLocaleString()}) × 100 = <strong>${ratios.assetGrowth.toFixed(2)}%</strong>`,
+                scoringReason: (ratios.assetGrowth > 0 && ratios.assetGrowth > ratios.salesGrowth) ? '자산성장이 매출성장보다 높음(확대국면)' : (ratios.assetGrowth > 0 ? '완만한 성장' : '자산 축소/정체')
+            };
+            // 재고회전율
+            const avgInv = (inputs.inventory_current + inputs.inventory_prior) / 2 || inputs.inventory_current;
+            steps.inventoryTurnover = {
+                value: ratios.inventoryTurnover,
+                valueFormatted: fmt(ratios.inventoryTurnover, ''),
+                score: scores.inventoryTurnover,
+                weight: weights.inventoryTurnover,
+                formulaLine: `평균재고 = (${inputs.inventory_current.toLocaleString()} + ${inputs.inventory_prior.toLocaleString()}) / 2 = <strong>${avgInv.toLocaleString()}</strong><br>
+                               재고자산회전율 = ${inputs.sales_current.toLocaleString()} / ${avgInv.toLocaleString()} = <strong>${ratios.inventoryTurnover.toFixed(2)} 회</strong><br>
+                               (전기 회전율: ${(ratios.priorInventoryTurnover).toFixed(2)} 회)`,
+                scoringReason: ratios.inventoryTurnover > ratios.priorInventoryTurnover ? '전기 대비 회전율 개선' : (ratios.inventoryTurnover > 0 ? '양(+)의 회전율 유지' : '0 이하')
+            };
+            // 비재무
+            steps.tech = {
+                value: inputs.techScore, valueFormatted: fmt(inputs.techScore, ''), score: inputs.techScore, weight: weights.tech,
+                formulaLine: '사용자 주관 평가(드롭다운 선택 반영)', scoringReason: '내부 전문가 판단 반영'
+            };
+            steps.market = {
+                value: inputs.marketScore, valueFormatted: fmt(inputs.marketScore, ''), score: inputs.marketScore, weight: weights.market,
+                formulaLine: '사용자 주관 평가(드롭다운 선택 반영)', scoringReason: '시장 매력도에 근거'
+            };
+            return steps;
+        }
+
+        function buildBriefing(totalScore, categoryScores, scores, ratios) {
+            const grade = getGrade(totalScore).text;
+            const weak = [];
+            if (scores.debt < 80) weak.push('부채비율');
+            if (scores.liquidity < 80) weak.push('유동비율');
+            if (scores.operatingMargin < 80) weak.push('영업이익률');
+            if (scores.salesGrowth < 80) weak.push('매출증가율');
+            const weakStr = weak.length ? weak.join(', ') : '핵심 취약 영역 없음';
+            return `종합 점수는 ${totalScore.toFixed(1)}점(등급: ${grade})입니다. 안정성 ${categoryScores.stability.toFixed(1)}점, 수익성 ${categoryScores.profitability.toFixed(1)}점, 성장성 ${categoryScores.growth.toFixed(1)}점, 활동성 ${categoryScores.activity.toFixed(1)}점, 비재무 ${categoryScores.nonFinancial.toFixed(1)}점으로 평가되었습니다. 현재 취약 영역: ${weakStr}. 부채비율 ${ratios.debtRatio.toFixed(1)}%, 유동비율 ${ratios.liquidityRatio.toFixed(1)}% 등 주요 안정성 지표와의 정합성을 함께 고려하시기 바랍니다.`;
+        }
+
+        function copyBriefing() {
+            if (!lastCalculationResult) { alert('먼저 분석을 실행해주세요.'); return; }
+            const txt = lastCalculationResult.briefing;
+            navigator.clipboard.writeText(txt).then(() => {
+                const btn = document.getElementById('copy-briefing');
+                const old = btn.textContent;
+                btn.textContent = '복사 완료!';
+                setTimeout(() => btn.textContent = old, 1500);
+            });
+        }
+
+        function showDetailModal(key) {
+            if (!lastCalculationResult) return;
+            const { inputs, ratios, detailSteps } = lastCalculationResult;
+            const detail = metricDetails[key];
+            const step = detailSteps[key];
+            document.getElementById('modal-title').textContent = `${detail.label} 상세 분석`;
+            document.getElementById('modal-content').innerHTML = `
+                <div><h4 class="font-semibold">계산 공식</h4><p class="text-gray-600">${detail.formula}</p><p class="text-sm text-gray-800">${step.formulaLine}</p></div>
+                <div><h4 class="font-semibold mt-3">지표 해설</h4><p class="text-gray-600">${detail.briefing}</p></div>
+            `;
+            document.getElementById('details-modal').classList.remove('hidden');
+        }
+
+        function updateBenchmarkChart(ratios, industryKey) {
+            const ctx = document.getElementById('benchmarkChart').getContext('2d');
+            const industryData = benchmarks[industryKey];
+            const nature = industryData.isActual ? '실제값' : '추정치';
+            document.getElementById('benchmark-source').textContent = `* 업종 평균(${nature}) · 기준일: ${industryData.asOf} · 출처: ${industryData.source}`;
+            const data = { labels: ['부채비율 (%)', '유동비율 (%)'], datasets: [ { label: '우리 기업', data: [ratios.debtRatio, ratios.liquidityRatio], backgroundColor: 'rgba(59, 130, 246, 0.6)' }, { label: `${industryData.name} 평균`, data: [industryData.debtRatio, industryData.liquidityRatio], backgroundColor: 'rgba(209, 213, 219, 0.6)' } ] };
+            if (benchmarkChart) benchmarkChart.destroy();
+            benchmarkChart = new Chart(ctx, { type: 'bar', data, options: { responsive: true, scales: { y: { beginAtZero: true, title: { display: true, text: '비율 (%)' } } }, plugins: { legend: { position: 'top' }, title: { display: true, text: '주요 안정성 지표 비교' } } } });
+        }
+
+        function applyBenchmarkEdit() {
+            const industryKey = document.getElementById('industry').value;
+            const isActual = document.getElementById('bm-is-actual').value === 'actual';
+            const asOf = document.getElementById('bm-asof').value || benchmarks[industryKey].asOf;
+            const source = document.getElementById('bm-source').value || benchmarks[industryKey].source;
+            Object.assign(benchmarks[industryKey], { isActual, asOf, source });
+            if (lastCalculationResult) updateBenchmarkChart(lastCalculationResult.ratios, industryKey);
+            alert('벤치마크 정보가 적용되었습니다.');
+        }
+        
+        function updateRecommendations(scores) {
+            const container = document.getElementById('recommendations');
+            const recommendations = [];
+            if (scores.debt < 80) recommendations.push('부채 비율이 높은 편입니다. 자본 확충 또는 차입 구조 재편을 검토하세요.');
+            if (scores.liquidity < 80) recommendations.push('유동비율 개선이 필요합니다. 운전자본 관리와 현금성 자산 확보를 강화하세요.');
+            if (scores.operatingMargin < 80) recommendations.push('영업이익률 제고를 위해 원가 절감, SKU 정리, 고마진 상품 믹스를 검토하세요.');
+            if (scores.salesGrowth < 80) recommendations.push('성장 둔화가 관찰됩니다. 신규 채널 개척, 마케팅 효율화, 가격전략 재점검이 필요합니다.');
+            if (recommendations.length === 0) recommendations.push('전반적으로 안정적입니다. 현재 전략을 유지하되, 성장 투자 기회를 점검하세요.');
+            container.innerHTML = recommendations.map(rec => `<p>• ${rec}</p>`).join('');
+        }
+        
+        // --- DATA & EXPORT FUNCTIONS ---
+        function saveData() {
+            const dataToSave = {};
+            document.querySelectorAll('.input-field, #industry, #tech, #market, .weight-input').forEach(el => {
+                dataToSave[el.id] = el.value;
+            });
+            localStorage.setItem('businessCalcData', JSON.stringify(dataToSave));
+            alert('데이터가 브라우저에 저장되었습니다.');
+        }
+
+        function loadData() {
+            const savedData = localStorage.getItem('businessCalcData');
+            if (savedData) {
+                const data = JSON.parse(savedData);
+                Object.keys(data).forEach(key => {
+                    const el = document.getElementById(key);
+                    if (el) el.value = data[key];
+                });
+                alert('저장된 데이터를 불러왔습니다.');
+                handleWeightChange({ target: document.querySelector('.weight-input')}); // Update total weight display
+            } else {
+                alert('저장된 데이터가 없습니다.');
+            }
+        }
+
+        function exportToExcel() {
+            if (!lastCalculationResult) {
+                alert('먼저 분석을 실행해주세요.');
+                return;
+            }
+            const { inputs, weights, ratios, scores, categoryScores, totalScore, detailSteps, briefing } = lastCalculationResult;
+            
+            // 1. Summary Sheet
+            const summaryData = [
+                { '항목': '종합 사업성 점수', '값': totalScore.toFixed(2) + " 점" },
+                { '항목': '평가 등급', '값': getGrade(totalScore).text },
+                {},
+                { '항목': '역량별 점수' },
+                ...Object.keys(categoryScores).map(key => ({'항목': key, '값': categoryScores[key].toFixed(2)})),
+                {},
+                { '항목': '브리핑 요약', '값': briefing }
+            ];
+            
+            // 2. Details Sheet
+            const detailsData = Object.entries(detailSteps).map(([k, d]) => {
+                const md = metricDetails[k] || {};
+                return {
+                    '구분': md.category,
+                    '세부 지표': md.label,
+                    '산출값': `${isFinite(d.value) ? d.value.toFixed(2) : '-'} ${md.unit}`,
+                    '평가 점수': isFinite(d.score) ? d.score.toFixed(0) : '-',
+                    '가중치 (%)': (d.weight * 100).toFixed(0),
+                    '계산식': d.formulaLine.replace(/<[^>]*>/g, ''),
+                    '판정 근거': d.scoringReason
+                };
+            });
+
+            // 3. Inputs Sheet
+            const inputsData = [{ 그룹: '입력 데이터' }];
+            for (const key in inputs) {
+                inputsData.push({ 그룹: key, 값: inputs[key] });
+            }
+
+            // 4. Benchmark meta
+            const industryKey = inputs.industry;
+            const bm = benchmarks[industryKey];
+            const bmData = [
+                { 항목: '업종', 값: bm.name },
+                { 항목: '부채비율 평균(%)', 값: bm.debtRatio },
+                { 항목: '유동비율 평균(%)', 값: bm.liquidityRatio },
+                { 항목: '수치 성격', 값: bm.isActual ? '실제값' : '추정치' },
+                { 항목: '기준일(As-Of)', 값: bm.asOf },
+                { 항목: '출처', 값: bm.source }
+            ];
+
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summaryData), "종합 평가 요약");
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(detailsData), "세부 지표 분석");
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(inputsData), "입력 데이터");
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(bmData), "벤치마크 메타");
+            
+            XLSX.writeFile(wb, "사업성_평가_분석_결과.xlsx");
+        }
+    </script>
+</body>
+</html>
